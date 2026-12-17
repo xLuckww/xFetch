@@ -46,7 +46,7 @@ function App() {
       <Sidebar />
       <main className="flex-1 overflow-hidden">
         <div className="h-full overflow-y-auto">
-          <div style={{ maxWidth: '800px', margin: '0 auto', padding: '24px 32px 48px 32px' }}>
+          <div className="max-w-[800px] mx-auto px-8 pt-6 pb-12 min-h-full flex flex-col">
             {renderPage()}
           </div>
         </div>

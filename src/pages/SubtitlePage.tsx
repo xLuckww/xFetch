@@ -7,8 +7,8 @@ import { ErrorNotice } from '../components/ErrorNotice';
 import { isFeaturedAuto, listSubtitles, subtitleOptions, type SubtitleEntry } from '../lib/subtitles';
 import { extractUrl } from '../lib/url';
 import {
-  c, cardStyle, cardTitleStyle, inputStyle, labelStyle, selectStyle, linkButtonStyle,
-  primaryButtonStyle, PageHeader, Badge, SwitchRow, Spinner,
+  cardClass, cardTitleClass, inputClass, labelClass, selectClass, linkBtnClass,
+  primaryBtnClass, PageHeader, Badge, SwitchRow, Spinner,
 } from '../components/common';
 
 const SUBTITLE_FORMATS = [
@@ -23,14 +23,13 @@ export function SubtitlePage() {
   const url = useAppStore((s) => s.subtitleUrl);
   const setUrl = useAppStore((s) => s.setSubtitleUrl);
   const info = useAppStore((s) => s.subtitleInfo);
-  const setInfo = useAppStore((s) => s.setSubtitleInfo);
+  const isParsing = useAppStore((s) => s.subtitleParsing);
+  const error = useAppStore((s) => s.subtitleError);
   const settings = useAppStore((s) => s.settings);
   const setSettings = useAppStore((s) => s.setSettings);
   const postProcessing = useAppStore((s) => s.postProcessing);
   const setPostProcessing = useAppStore((s) => s.setPostProcessing);
   const tasks = useAppStore((s) => s.tasks);
-  const [isParsing, setIsParsing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [showAllAuto, setShowAllAuto] = useState(false);
 
   const subtitles = listSubtitles(info);
@@ -40,18 +39,22 @@ export function SubtitlePage() {
   const formatName = SUBTITLE_FORMATS.find((f) => f.value === settings.subtitleFormat)?.label ?? settings.subtitleFormat;
 
   const handleParse = async () => {
+    const store = useAppStore.getState();
+    if (store.subtitleParsing) return;
     const target = extractUrl(url);
     if (!target) return;
-    if (target !== url) setUrl(target);
-    setIsParsing(true); setError(null); setInfo(null);
+    if (target !== url) store.setSubtitleUrl(target);
+    store.setSubtitleParsing(true);
+    store.setSubtitleError(null);
+    store.setSubtitleInfo(null);
     try {
-      const parsed = await parseVideo(target, networkOptions(settings));
+      const parsed = await parseVideo(target, networkOptions(store.settings));
       if (parsed._type === 'playlist') throw new Error('请粘贴单个视频的链接，播放列表暂不支持批量下载字幕');
-      setInfo(parsed);
+      useAppStore.getState().setSubtitleInfo(parsed);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      useAppStore.getState().setSubtitleError(e instanceof Error ? e.message : String(e));
     } finally {
-      setIsParsing(false);
+      useAppStore.getState().setSubtitleParsing(false);
     }
   };
 
@@ -72,15 +75,24 @@ export function SubtitlePage() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div className="flex flex-col gap-5">
       <PageHeader title="字幕管理" subtitle="单独下载视频字幕，或设置下载视频时的字幕处理方式" />
 
-      <div style={cardStyle}>
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <input type="text" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="输入视频链接，查看可用字幕..."
+      <div className={cardClass}>
+        <div className="flex gap-3">
+          <input
+            type="text"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="输入视频链接，查看可用字幕..."
             onKeyDown={(e) => e.key === 'Enter' && !isParsing && handleParse()}
-            style={{ ...inputStyle, flex: 1, height: '40px', padding: '0 16px' }} />
-          <button onClick={handleParse} disabled={isParsing || !url.trim()} style={primaryButtonStyle(isParsing || !url.trim(), 40)}>
+            className={`${inputClass} flex-1 h-10 px-4`}
+          />
+          <button
+            onClick={handleParse}
+            disabled={isParsing || !url.trim()}
+            className={primaryBtnClass('md', 'h-10')}
+          >
             {isParsing && <Spinner size={14} />}
             {isParsing ? '解析中...' : '获取字幕'}
           </button>
@@ -90,42 +102,50 @@ export function SubtitlePage() {
 
       {/* 可用字幕 */}
       {info && (
-        <div style={{ ...cardStyle, padding: 0, overflow: 'hidden' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '16px 20px', borderBottom: `1px solid ${c.divider}` }}>
-            <h3 style={{ ...cardTitleStyle, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{info.title}</h3>
-            <Badge color={c.success} background={c.successBg}>{official.length} 官方 · {auto.length} 自动</Badge>
+        <div className={`${cardClass} p-0 overflow-hidden`}>
+          <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-divider">
+            <h3 className={`${cardTitleClass} truncate`}>{info.title}</h3>
+            <Badge tone="success">{official.length} 官方 · {auto.length} 自动</Badge>
           </div>
           {visible.length === 0 ? (
-            <div style={{ padding: '40px 20px', textAlign: 'center', fontSize: '13px', color: c.text3 }}>该视频没有可用字幕</div>
+            <div className="py-10 px-5 text-center text-[13px] text-text-muted">该视频没有可用字幕</div>
           ) : (
-            <div style={{ maxHeight: '360px', overflowY: 'auto' }}>
+            <div className="max-h-[360px] overflow-y-auto">
               {visible.map((sub, i) => {
                 const task = taskFor(sub);
-                const active = task && isTaskActive(task);
+                const active = !!(task && isTaskActive(task));
                 return (
-                  <div key={sub.key} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 20px', borderBottom: i < visible.length - 1 ? `1px solid ${c.divider}` : 'none' }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: '13px', fontWeight: 500, color: c.text }}>{sub.name}</div>
-                      <div style={{ fontSize: '11px', color: c.text3, marginTop: '2px' }}>{sub.lang}</div>
+                  <div
+                    key={sub.key}
+                    className={`flex items-center gap-3 px-5 py-3 hover:bg-bg-secondary/60 transition-colors ${
+                      i < visible.length - 1 ? 'border-b border-divider' : ''
+                    }`}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13px] font-medium text-text-primary">{sub.name}</div>
+                      <div className="text-[11px] text-text-muted mt-0.5">{sub.lang}</div>
                     </div>
-                    <Badge color={sub.source === 'official' ? c.accent : c.text2} background={sub.source === 'official' ? c.accentBg : c.divider}>
+                    <Badge tone={sub.source === 'official' ? 'accent' : 'neutral'}>
                       {sub.source === 'official' ? '官方' : '自动'}
                     </Badge>
-                    {task?.status === 'completed' && <span style={{ fontSize: '12px', color: c.success }}>已下载</span>}
-                    {task?.status === 'error' && <span style={{ fontSize: '12px', color: c.error }}>失败</span>}
-                    <button disabled={active} onClick={() => download(sub)}
-                      style={{ ...linkButtonStyle, display: 'flex', alignItems: 'center', gap: '6px', color: active ? c.text3 : c.accent, cursor: active ? 'not-allowed' : 'pointer' }}>
+                    {task?.status === 'completed' && <span className="text-xs text-success">已下载</span>}
+                    {task?.status === 'error' && <span className="text-xs text-error">失败</span>}
+                    <button disabled={active} onClick={() => download(sub)} className={linkBtnClass}>
                       {active ? <Spinner size={14} /> : (
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 10 12 15 17 10" />
+                          <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
                       )}
                       下载
                     </button>
                   </div>
                 );
               })}
-              {(auto.length > auto.filter(isFeaturedAuto).length) && (
-                <div style={{ padding: '8px 20px', borderTop: `1px solid ${c.divider}` }}>
-                  <button onClick={() => setShowAllAuto(!showAllAuto)} style={linkButtonStyle}>
+              {auto.length > auto.filter(isFeaturedAuto).length && (
+                <div className="px-5 py-2 border-t border-divider">
+                  <button onClick={() => setShowAllAuto(!showAllAuto)} className={linkBtnClass}>
                     {showAllAuto ? '收起自动翻译字幕' : `显示全部自动字幕（${auto.length}）`}
                   </button>
                 </div>
@@ -138,18 +158,27 @@ export function SubtitlePage() {
       <TaskList title="字幕任务" filter={(t) => t.kind === 'subtitle'} />
 
       {/* 字幕设置 */}
-      <div style={cardStyle}>
-        <h3 style={cardTitleStyle}>字幕设置</h3>
-        <div style={{ marginTop: '16px' }}>
-          <label style={labelStyle}>输出格式</label>
-          <select value={settings.subtitleFormat} onChange={(e) => setSettings({ subtitleFormat: e.target.value })} style={selectStyle}>
+      <div className={cardClass}>
+        <h3 className={cardTitleClass}>字幕设置</h3>
+        <div className="mt-4">
+          <label className={labelClass}>输出格式</label>
+          <select
+            value={settings.subtitleFormat}
+            onChange={(e) => setSettings({ subtitleFormat: e.target.value })}
+            className={selectClass}
+          >
             {SUBTITLE_FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
           </select>
-          <p style={{ marginTop: '6px', fontSize: '11px', color: c.text3 }}>转换格式需要 ffmpeg；单独下载和下载视频时另存的字幕都使用此格式</p>
+          <p className="mt-1.5 text-[11px] text-text-muted">转换格式需要 ffmpeg；单独下载和下载视频时另存的字幕都使用此格式</p>
         </div>
-        <div style={{ marginTop: '6px' }}>
-          <SwitchRow label="嵌入到视频" desc="下载视频时，将「下载」页勾选的字幕嵌入视频文件" last
-            checked={postProcessing.embedSubs} onChange={(on) => setPostProcessing({ embedSubs: on })} />
+        <div className="mt-1.5">
+          <SwitchRow
+            label="嵌入到视频"
+            desc="下载视频时，将「下载」页勾选的字幕嵌入视频文件"
+            last
+            checked={postProcessing.embedSubs}
+            onChange={(on) => setPostProcessing({ embedSubs: on })}
+          />
         </div>
       </div>
     </div>

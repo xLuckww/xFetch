@@ -11,7 +11,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -32,7 +32,8 @@ pub struct PostProcessingOptions {
 #[serde(rename_all = "camelCase", default)]
 pub struct SubtitleOptions {
     pub langs: Vec<String>,
-    pub include_auto: bool,
+    pub write_subs: bool,
+    pub write_auto_subs: bool,
     /// srt / vtt / ass / lrc，为空则保留原始格式
     pub convert: Option<String>,
 }
@@ -101,15 +102,17 @@ pub fn build_args(req: &DownloadRequest, output_dir: &Path) -> (Vec<String>, Opt
     }
 
     if let Some(subs) = &req.subtitles {
-        if !subs.langs.is_empty() {
-            args.push("--write-subs".into());
-            if subs.include_auto {
+        if !subs.langs.is_empty() && (subs.write_subs || subs.write_auto_subs) {
+            if subs.write_subs {
+                args.push("--write-subs".into());
+            }
+            if subs.write_auto_subs {
                 args.push("--write-auto-subs".into());
             }
             args.extend(["--sub-langs".into(), subs.langs.join(",")]);
-        }
-        if let Some(convert) = non_empty(&subs.convert) {
-            args.extend(["--convert-subs".into(), convert.into()]);
+            if let Some(convert) = non_empty(&subs.convert) {
+                args.extend(["--convert-subs".into(), convert.into()]);
+            }
         }
     }
 
@@ -150,6 +153,19 @@ pub struct DownloadManager {
 impl DownloadManager {
     pub fn is_busy(&self) -> bool {
         !self.running.lock().unwrap().is_empty()
+    }
+
+    pub fn ensure_idle(&self, action: &str) -> Result<(), String> {
+        if self.is_busy() {
+            Err(format!("有任务正在下载，完成后才能{action}"))
+        } else {
+            Ok(())
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn insert_running_for_test(&self, task_id: &str, pid: u32) {
+        self.running.lock().unwrap().insert(task_id.to_string(), pid);
     }
 
     pub fn kill_all(&self) {
@@ -318,18 +334,50 @@ pub fn cancel(app: &AppHandle, task_id: &str) -> Result<(), String> {
 
 #[cfg(unix)]
 fn kill_tree(pid: u32) -> Result<(), String> {
-    Command::new("kill")
-        .args(["-TERM", &format!("-{pid}")])
-        .status()
-        .map(|_| ())
-        .map_err(|e| format!("取消失败: {e}"))
+    const SIGTERM: i32 = 15;
+    const SIGKILL: i32 = 9;
+    const ESRCH: i32 = 3;
+    const GRACE_POLLS: usize = 25; // 25 × 100ms = 2.5s
+
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+
+    let pgid = i32::try_from(pid).map_err(|_| "无效的进程号".to_string())?;
+    if pgid <= 0 {
+        return Err("无效的进程号".to_string());
+    }
+
+    // 先向整个进程组发送 SIGTERM，允许 yt-dlp / ffmpeg 优雅清理
+    let ret = unsafe { kill(-pgid, SIGTERM) };
+    if ret != 0 {
+        let err = std::io::Error::last_os_error();
+        if err.raw_os_error() == Some(ESRCH) {
+            return Ok(());
+        }
+        return Err(format!("取消失败: {err}"));
+    }
+
+    // 后台轮询进程组存活状态，超过宽限期仍未退出则补发 SIGKILL 兜底
+    std::thread::spawn(move || {
+        for _ in 0..GRACE_POLLS {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if unsafe { kill(-pgid, 0) } != 0 {
+                return;
+            }
+        }
+        unsafe {
+            kill(-pgid, SIGKILL);
+        }
+    });
+    Ok(())
 }
 
 #[cfg(windows)]
 fn kill_tree(pid: u32) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    Command::new("taskkill")
+    std::process::Command::new("taskkill")
         .args(["/PID", &pid.to_string(), "/T", "/F"])
         .creation_flags(CREATE_NO_WINDOW)
         .status()
@@ -380,15 +428,51 @@ mod tests {
         let (args, _) = build_args(
             &request(serde_json::json!({
                 "skipDownload": true,
-                "subtitles": { "langs": ["en", "zh-Hans"], "includeAuto": true, "convert": "srt" },
+                "subtitles": { "langs": ["en", "zh-Hans"], "writeSubs": true, "writeAutoSubs": true, "convert": "srt" },
                 "postProcessing": { "embedSubs": true }
             })),
             Path::new("/tmp/out"),
         );
         assert!(args.iter().any(|a| a == "--skip-download"));
+        assert!(args.iter().any(|a| a == "--write-subs"));
         assert!(args.iter().any(|a| a == "--write-auto-subs"));
         assert!(has_pair(&args, "--sub-langs", "en,zh-Hans"));
         assert!(has_pair(&args, "--convert-subs", "srt"));
         assert!(!args.iter().any(|a| a == "--embed-subs"));
+    }
+
+    #[test]
+    fn auto_only_subtitles_omits_write_subs() {
+        let (args, _) = build_args(
+            &request(serde_json::json!({
+                "subtitles": { "langs": ["en"], "writeSubs": false, "writeAutoSubs": true }
+            })),
+            Path::new("/tmp/out"),
+        );
+        assert!(!args.iter().any(|a| a == "--write-subs"));
+        assert!(args.iter().any(|a| a == "--write-auto-subs"));
+        assert!(has_pair(&args, "--sub-langs", "en"));
+    }
+
+    #[test]
+    fn official_only_subtitles_omits_write_auto_subs() {
+        let (args, _) = build_args(
+            &request(serde_json::json!({
+                "subtitles": { "langs": ["zh-Hans"], "writeSubs": true, "writeAutoSubs": false }
+            })),
+            Path::new("/tmp/out"),
+        );
+        assert!(args.iter().any(|a| a == "--write-subs"));
+        assert!(!args.iter().any(|a| a == "--write-auto-subs"));
+        assert!(has_pair(&args, "--sub-langs", "zh-Hans"));
+    }
+
+    #[test]
+    fn merge_format_supports_mkv() {
+        let (args, _) = build_args(
+            &request(serde_json::json!({ "format": "bv*+ba/b", "mergeFormat": "mkv" })),
+            Path::new("/tmp/out"),
+        );
+        assert!(has_pair(&args, "--merge-output-format", "mkv"));
     }
 }

@@ -33,12 +33,16 @@ interface AppState {
   // Batch download
   batchUrls: string;
   batchItems: BatchItem[];
+  batchParsing: boolean;
+  batchImportError: string | null;
   batchRunning: boolean;
   batchOptions: BatchOptions;
 
   // Subtitle page
   subtitleUrl: string;
   subtitleInfo: VideoInfo | null;
+  subtitleParsing: boolean;
+  subtitleError: string | null;
 
   // History
   history: HistoryRecord[];
@@ -67,10 +71,14 @@ interface AppState {
   setBatchUrls: (urls: string) => void;
   setBatchItems: (items: Updater<BatchItem[]>) => void;
   updateBatchItem: (id: string, updates: Partial<BatchItem>) => void;
+  setBatchParsing: (parsing: boolean) => void;
+  setBatchImportError: (error: string | null) => void;
   setBatchRunning: (running: boolean) => void;
   setBatchOptions: (options: Partial<BatchOptions>) => void;
   setSubtitleUrl: (url: string) => void;
   setSubtitleInfo: (info: VideoInfo | null) => void;
+  setSubtitleParsing: (parsing: boolean) => void;
+  setSubtitleError: (error: string | null) => void;
   addHistory: (record: HistoryRecord) => void;
   removeHistory: (id: string) => void;
   clearHistory: () => void;
@@ -80,7 +88,7 @@ interface AppState {
   setCurrentPage: (page: AppState['currentPage']) => void;
 }
 
-export const DEFAULT_OUTPUT_PATH = '~/Downloads/xVideo';
+export const DEFAULT_OUTPUT_PATH = '~/Downloads/xFetch';
 // localStorage 容量有限（约 5MB），只保留最近的记录
 const MAX_HISTORY = 1000;
 export const DEFAULT_FILENAME_TEMPLATE = '%(title)s.%(ext)s';
@@ -90,6 +98,7 @@ export const defaultSettings: AppSettings = {
   filenameTemplate: DEFAULT_FILENAME_TEMPLATE,
   defaultVideoFormat: 'best',
   defaultAudioFormat: 'mp3',
+  videoContainer: 'mp4',
   subtitleFormat: 'srt',
   proxy: '',
   limitRate: '',
@@ -132,6 +141,19 @@ function loadLegacySettings(): AppSettings {
   return defaultSettings;
 }
 
+// 兼容从旧名称 xVideo 升级：迁移 localStorage 中的持久化状态
+function migrateLegacyState() {
+  try {
+    if (!localStorage.getItem('xfetch-state')) {
+      const legacy = localStorage.getItem('xvideo-state');
+      if (legacy) {
+        localStorage.setItem('xfetch-state', legacy);
+      }
+    }
+  } catch {}
+}
+migrateLegacyState();
+
 export const isTaskActive = (t: Pick<DownloadTask, 'status'>) => t.status === 'starting' || t.status === 'downloading' || t.status === 'processing';
 
 export const useAppStore = create<AppState>()(persist((set) => ({
@@ -148,10 +170,14 @@ export const useAppStore = create<AppState>()(persist((set) => ({
   tasks: [],
   batchUrls: '',
   batchItems: [],
+  batchParsing: false,
+  batchImportError: null,
   batchRunning: false,
   batchOptions: defaultBatchOptions,
   subtitleUrl: '',
   subtitleInfo: null,
+  subtitleParsing: false,
+  subtitleError: null,
   history: [],
   settings: loadLegacySettings(),
   environment: null,
@@ -179,20 +205,30 @@ export const useAppStore = create<AppState>()(persist((set) => ({
   })),
   updateBatchItem: (id, updates) =>
     set((state) => ({ batchItems: state.batchItems.map((i) => (i.id === id ? { ...i, ...updates } : i)) })),
+  setBatchParsing: (parsing) => set({ batchParsing: parsing }),
+  setBatchImportError: (error) => set({ batchImportError: error }),
   setBatchRunning: (running) => set({ batchRunning: running }),
   setBatchOptions: (options) =>
     set((state) => ({ batchOptions: { ...state.batchOptions, ...options } })),
   setSubtitleUrl: (url) => set({ subtitleUrl: url }),
   setSubtitleInfo: (info) => set({ subtitleInfo: info }),
+  setSubtitleParsing: (parsing) => set({ subtitleParsing: parsing }),
+  setSubtitleError: (error) => set({ subtitleError: error }),
   addHistory: (record) => set((state) => ({ history: [record, ...state.history].slice(0, MAX_HISTORY) })),
   removeHistory: (id) => set((state) => ({ history: state.history.filter((r) => r.id !== id) })),
   clearHistory: () => set({ history: [] }),
-  setSettings: (settings) => set((state) => ({ settings: { ...state.settings, ...settings } })),
-  resetSettings: () => set({ settings: defaultSettings }),
+  setSettings: (settings) => set((state) => ({
+    settings: { ...state.settings, ...settings },
+    ...(settings.defaultAudioFormat !== undefined ? { audioTarget: settings.defaultAudioFormat } : {}),
+  })),
+  resetSettings: () => set({
+    settings: defaultSettings,
+    audioTarget: defaultSettings.defaultAudioFormat,
+  }),
   setEnvironment: (env) => set({ environment: env }),
   setCurrentPage: (page) => set({ currentPage: page }),
 }), {
-  name: 'xvideo-state',
+  name: 'xfetch-state',
   version: 1,
   storage: createJSONStorage(() => localStorage),
   partialize: (state) => ({

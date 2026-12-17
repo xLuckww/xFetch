@@ -5,6 +5,7 @@ mod info;
 mod ytdlp;
 
 use download::{DownloadManager, DownloadRequest};
+use std::path::Path;
 use std::process::Command;
 use tauri::Manager;
 use ytdlp::NetworkOptions;
@@ -65,15 +66,38 @@ async fn check_engine_update(proxy: Option<String>) -> Result<engine::UpdateInfo
 
 #[tauri::command]
 async fn update_engine(app: tauri::AppHandle, proxy: Option<String>) -> Result<String, String> {
-    if app.state::<DownloadManager>().is_busy() {
-        return Err("有任务正在下载，完成后才能更新引擎".into());
-    }
+    app.state::<DownloadManager>().ensure_idle("更新引擎")?;
     engine::update(app, proxy).await
 }
 
 #[tauri::command]
-fn reset_engine() -> Result<(), String> {
+fn reset_engine(app: tauri::AppHandle) -> Result<(), String> {
+    reset_engine_with(&app.state::<DownloadManager>())
+}
+
+fn reset_engine_with(manager: &DownloadManager) -> Result<(), String> {
+    manager.ensure_idle("恢复内置引擎")?;
     engine::reset()
+}
+
+/// 高危可执行与脚本扩展名，禁止通过 open_file 直接调用系统默认程序执行
+const BLOCKED_OPEN_EXTS: &[&str] = &[
+    "exe", "msi", "msp", "bat", "cmd", "com", "scr", "pif", "ps1", "psm1", "vbs", "vbe",
+    "js", "jse", "wsf", "wsh", "hta", "cpl", "reg", "lnk", "app", "command", "sh", "bash",
+    "zsh", "pkg", "jar",
+];
+
+fn validate_open_file(path: &Path) -> Result<(), String> {
+    if !path.is_file() {
+        return Err("文件不存在或不是普通文件".into());
+    }
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        let lower = ext.to_ascii_lowercase();
+        if BLOCKED_OPEN_EXTS.contains(&lower.as_str()) {
+            return Err(format!("出于安全考虑，不允许直接打开 .{lower} 类型的文件"));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
@@ -85,8 +109,10 @@ const OPENER: &str = "xdg-open";
 
 #[tauri::command]
 async fn open_file(path: String) -> Result<(), String> {
+    let path = ytdlp::expand_home(&path);
+    validate_open_file(&path)?;
     Command::new(OPENER)
-        .arg(ytdlp::expand_home(&path))
+        .arg(path)
         .spawn()
         .map_err(|e| format!("无法打开文件: {e}"))?;
     Ok(())
@@ -108,11 +134,12 @@ async fn open_folder(path: String) -> Result<(), String> {
     };
     #[cfg(target_os = "windows")]
     let mut cmd = {
+        use std::os::windows::process::CommandExt;
         let mut c = Command::new("explorer");
         if path.is_dir() {
             c.arg(&path);
         } else {
-            c.arg("/select,").arg(&path);
+            c.raw_arg(format!("/select,\"{}\"", path.display()));
         }
         c
     };
@@ -152,6 +179,9 @@ pub fn run() {
             if let Ok(dir) = app.path().app_log_dir() {
                 ytdlp::set_log_dir(dir);
             }
+            if let Ok(dir) = app.path().app_cache_dir() {
+                cookies::init(dir);
+            }
             cookies::cleanup_stale();
             engine::init(app.path().resource_dir()?, app.path().app_data_dir()?);
             Ok(())
@@ -176,4 +206,43 @@ pub fn run() {
                 app.state::<DownloadManager>().kill_all();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reset_engine_is_blocked_while_downloading() {
+        let manager = DownloadManager::default();
+        manager.insert_running_for_test("t1", 99999);
+        let err = reset_engine_with(&manager).unwrap_err();
+        assert!(err.contains("有任务正在下载"));
+    }
+
+    #[test]
+    fn validate_open_file_blocks_executables_and_dirs() {
+        let dir = std::env::temp_dir().join(format!("xfetch-open-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let video = dir.join("demo.mp4");
+        let mkv = dir.join("demo.mkv");
+        let exe = dir.join("payload.EXE");
+        let sh = dir.join("run.sh");
+        let ps1 = dir.join("script.ps1");
+        let cmd = dir.join("run.command");
+        for f in [&video, &mkv, &exe, &sh, &ps1, &cmd] {
+            std::fs::write(f, b"x").unwrap();
+        }
+
+        assert!(validate_open_file(&video).is_ok());
+        assert!(validate_open_file(&mkv).is_ok());
+        assert!(validate_open_file(&dir).is_err());
+        assert!(validate_open_file(&dir.join("missing.mp4")).is_err());
+        for bad in [&exe, &sh, &ps1, &cmd] {
+            assert!(validate_open_file(bad).is_err(), "expected {bad:?} to be blocked");
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

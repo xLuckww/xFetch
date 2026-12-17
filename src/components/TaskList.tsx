@@ -2,17 +2,20 @@ import { useAppStore, isTaskActive } from '../stores/useAppStore';
 import { openFile, openFolder } from '../services/ytdlp';
 import { cancelTask } from '../services/downloads';
 import { formatBytes, formatEta, formatSpeed } from '../lib/formats';
-import { c, cardStyle, cardTitleStyle, linkButtonStyle, Badge, ProgressLine } from './common';
+import {
+  cardClass, cardTitleClass, linkBtnClass, dangerLinkBtnClass, mutedLinkBtnClass,
+  Badge, ProgressLine, type BadgeTone,
+} from './common';
 import { ErrorInline } from './ErrorNotice';
 import type { DownloadTask } from '../types';
 
-const statusBadge: Record<DownloadTask['status'], { label: string; color: string; background: string }> = {
-  starting: { label: '准备中', color: c.accent, background: c.accentBg },
-  downloading: { label: '下载中', color: c.accent, background: c.accentBg },
-  processing: { label: '处理中', color: c.warning, background: c.warningBg },
-  completed: { label: '完成', color: c.success, background: c.successBg },
-  error: { label: '失败', color: c.error, background: c.errorBg },
-  cancelled: { label: '已取消', color: c.text2, background: c.divider },
+const statusBadge: Record<DownloadTask['status'], { label: string; tone: BadgeTone }> = {
+  starting: { label: '准备中', tone: 'accent' },
+  downloading: { label: '下载中', tone: 'accent' },
+  processing: { label: '处理中', tone: 'warning' },
+  completed: { label: '完成', tone: 'success' },
+  error: { label: '失败', tone: 'error' },
+  cancelled: { label: '已取消', tone: 'neutral' },
 };
 
 function progressText(task: DownloadTask): string {
@@ -37,33 +40,42 @@ function TaskRow({ task, last }: { task: DownloadTask; last: boolean }) {
   const file = task.files[0];
 
   return (
-    <div style={{ padding: '12px 20px', borderBottom: last ? 'none' : `1px solid ${c.divider}` }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: '13px', fontWeight: 500, color: c.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{task.title}</div>
-          <div style={{ fontSize: '11px', color: c.text3, marginTop: '3px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+    <div className={`px-5 py-3 hover:bg-bg-secondary/60 transition-colors ${last ? '' : 'border-b border-divider'}`}>
+      <div className="flex items-center gap-2.5">
+        <div className="flex-1 min-w-0">
+          <div className="text-[13px] font-medium text-text-primary truncate">{task.title}</div>
+          <div className="text-[11px] text-text-muted mt-[3px] truncate">
             {[task.formatLabel, active ? progressText(task) : file?.split(/[\\/]/).pop()].filter(Boolean).join(' · ')}
           </div>
           {task.error && <ErrorInline error={task.error} fallbackTitle="下载失败" />}
         </div>
-        <Badge color={badge.color} background={badge.background}>{badge.label}</Badge>
+        <Badge tone={badge.tone}>{badge.label}</Badge>
         {active ? (
-          <button onClick={() => cancelTask(task.id)} style={{ ...linkButtonStyle, color: c.error }}>取消</button>
+          <button onClick={() => cancelTask(task.id)} className={dangerLinkBtnClass}>取消</button>
         ) : (
           <>
             {task.status === 'completed' && file && task.kind !== 'subtitle' && (
-              <button onClick={() => openFile(file)} style={linkButtonStyle}>打开</button>
+              <button onClick={() => openFile(file).catch(() => {})} className={linkBtnClass}>打开</button>
             )}
             {task.status === 'completed' && (
-              <button onClick={() => openFolder(file ?? task.outputDir)} style={linkButtonStyle}>所在位置</button>
+              <button onClick={() => openFolder(file ?? task.outputDir).catch(() => {})} className={linkBtnClass}>所在位置</button>
             )}
-            <button onClick={() => removeTask(task.id)} title="移除" style={{ ...linkButtonStyle, color: c.text3 }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+            <button onClick={() => removeTask(task.id)} title="移除" className={mutedLinkBtnClass}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
             </button>
           </>
         )}
       </div>
-      {active && <div style={{ marginTop: '8px' }}><ProgressLine percent={task.status === 'processing' ? 100 : task.progress?.percent ?? null} color={task.status === 'processing' ? c.warning : c.accent} /></div>}
+      {active && (
+        <div className="mt-2">
+          <ProgressLine
+            percent={task.status === 'processing' ? 100 : task.progress?.percent ?? null}
+            tone={task.status === 'processing' ? 'warning' : 'accent'}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -76,15 +88,17 @@ export function TaskList({ title = '下载任务', filter }: { title?: string; f
 
   const activeCount = tasks.filter(isTaskActive).length;
   return (
-    <div style={{ ...cardStyle, padding: 0, overflow: 'hidden' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px', borderBottom: `1px solid ${c.divider}` }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <h3 style={cardTitleStyle}>{title}</h3>
-          {activeCount > 0 && <Badge color={c.accent} background={c.accentBg}>{activeCount} 个进行中</Badge>}
+    <div className={`${cardClass} p-0 overflow-hidden`}>
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-divider">
+        <div className="flex items-center gap-2">
+          <h3 className={cardTitleClass}>{title}</h3>
+          {activeCount > 0 && <Badge tone="accent">{activeCount} 个进行中</Badge>}
         </div>
-        {activeCount < tasks.length && <button onClick={clearFinishedTasks} style={linkButtonStyle}>清除已结束</button>}
+        {activeCount < tasks.length && (
+          <button onClick={clearFinishedTasks} className={linkBtnClass}>清除已结束</button>
+        )}
       </div>
-      <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
+      <div className="max-h-80 overflow-y-auto">
         {tasks.map((task, i) => <TaskRow key={task.id} task={task} last={i === tasks.length - 1} />)}
       </div>
     </div>

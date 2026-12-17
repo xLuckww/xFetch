@@ -67,10 +67,58 @@ pub fn command() -> Command {
 
 pub fn spawn_error(e: std::io::Error) -> String {
     if e.kind() == std::io::ErrorKind::NotFound {
-        "下载引擎缺失，请重新安装 xVideo".to_string()
+        "下载引擎缺失，请重新安装 xFetch".to_string()
     } else {
         format!("无法启动下载引擎: {e}")
     }
+}
+
+/// 脱敏文本中 URL 里的凭据（如 `http://user:pass@host` -> `http://***@host`）。
+/// 只处理 authority 部分（`://` 之后、`/` `?` `#` 或空白之前），避免误伤 `https://site.com/@user` 这类路径。
+pub fn sanitize_proxy_credentials(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(scheme_end) = rest.find("://") {
+        let after_scheme = scheme_end + 3;
+        out.push_str(&rest[..after_scheme]);
+        let tail = &rest[after_scheme..];
+        let auth_end = tail
+            .find(|c: char| {
+                c.is_whitespace()
+                    || matches!(c, '/' | '?' | '#' | '"' | '\'' | ')' | ']' | '>' | ',' | ';')
+            })
+            .unwrap_or(tail.len());
+        let auth = &tail[..auth_end];
+        if let Some(at) = auth.rfind('@') {
+            out.push_str("***");
+            out.push_str(&auth[at..]);
+        } else {
+            out.push_str(auth);
+        }
+        rest = &tail[auth_end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn sanitize_args(args: &[String]) -> Vec<String> {
+    let mut out = Vec::with_capacity(args.len());
+    let mut prev_is_proxy = false;
+    for arg in args {
+        let sanitized = if prev_is_proxy && !arg.contains("://") {
+            let auth_end = arg.find('/').unwrap_or(arg.len());
+            if let Some(at) = arg[..auth_end].rfind('@') {
+                format!("***{}", &arg[at..])
+            } else {
+                sanitize_proxy_credentials(arg)
+            }
+        } else {
+            sanitize_proxy_credentials(arg)
+        };
+        prev_is_proxy = arg == "--proxy";
+        out.push(sanitized);
+    }
+    out
 }
 
 /// 从 stderr 中提取对用户有用的错误信息。
@@ -89,7 +137,7 @@ pub fn summarize_error<S: AsRef<str>>(lines: &[S]) -> String {
                     .iter()
                     .any(|k| lower.contains(k))
         });
-        return cookie_warnings.chain(errors).collect::<Vec<_>>().join("\n");
+        return sanitize_proxy_credentials(&cookie_warnings.chain(errors).collect::<Vec<_>>().join("\n"));
     }
     let tail: Vec<&str> = lines
         .iter()
@@ -97,7 +145,7 @@ pub fn summarize_error<S: AsRef<str>>(lines: &[S]) -> String {
         .filter(|l| !l.is_empty())
         .collect();
     let start = tail.len().saturating_sub(5);
-    let msg = tail[start..].join("\n");
+    let msg = sanitize_proxy_credentials(&tail[start..].join("\n"));
     if msg.is_empty() { "yt-dlp 执行失败".to_string() } else { msg }
 }
 
@@ -110,9 +158,9 @@ pub fn set_log_dir(dir: PathBuf) {
 }
 
 fn log_entry<S: AsRef<str>>(args: &[String], lines: &[S]) -> String {
-    let mut content = format!("args: {:?}\n\n", args);
+    let mut content = format!("args: {:?}\n\n", sanitize_args(args));
     for line in lines {
-        content.push_str(line.as_ref());
+        content.push_str(&sanitize_proxy_credentials(line.as_ref()));
         content.push('\n');
     }
     content
@@ -267,5 +315,34 @@ mod tests {
     fn summarize_prefers_error_lines() {
         let lines = ["WARNING: foo", "ERROR: [youtube] abc: Video unavailable", "bar"];
         assert_eq!(summarize_error(&lines), "ERROR: [youtube] abc: Video unavailable");
+    }
+
+    #[test]
+    fn sanitizes_proxy_credentials_without_touching_handle_urls() {
+        assert_eq!(
+            sanitize_proxy_credentials("http://alice:secret@127.0.0.1:7890"),
+            "http://***@127.0.0.1:7890"
+        );
+        assert_eq!(
+            sanitize_proxy_credentials("socks5://user:p@ss@proxy.local:1080/path"),
+            "socks5://***@proxy.local:1080/path"
+        );
+        assert_eq!(
+            sanitize_proxy_credentials("https://www.youtube.com/@channel/videos"),
+            "https://www.youtube.com/@channel/videos"
+        );
+        let args = vec![
+            "--proxy".into(),
+            "http://u:p@127.0.0.1:8080".into(),
+            "--".into(),
+            "https://youtube.com/@demo".into(),
+        ];
+        let entry = log_entry(&args, &["ERROR: ProxyError http://u:p@127.0.0.1:8080"]);
+        assert!(!entry.contains("u:p@"));
+        assert!(entry.contains("http://***@127.0.0.1:8080"));
+        assert!(entry.contains("https://youtube.com/@demo"));
+
+        let summary = summarize_error(&["ERROR: Unable to connect via socks5://bob:pwd@10.0.0.1:1080"]);
+        assert_eq!(summary, "ERROR: Unable to connect via socks5://***@10.0.0.1:1080");
     }
 }

@@ -80,7 +80,8 @@ export interface PostProcessingOptions {
 
 export interface SubtitleOptions {
   langs: string[];
-  includeAuto: boolean;
+  writeSubs: boolean;
+  writeAutoSubs: boolean;
   convert?: string;
 }
 
@@ -139,6 +140,8 @@ export interface TaskResult {
   totalBytes: number | null;
 }
 
+export type VideoContainer = 'mp4' | 'mkv';
+
 // App settings
 export interface AppSettings {
   // General
@@ -146,6 +149,7 @@ export interface AppSettings {
   filenameTemplate: string;
   defaultVideoFormat: string;
   defaultAudioFormat: string;
+  videoContainer: VideoContainer;
   subtitleFormat: string;
 
   // Network
