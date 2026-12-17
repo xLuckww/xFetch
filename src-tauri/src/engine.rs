@@ -55,7 +55,7 @@ pub fn init(resources: PathBuf, data: PathBuf) {
     let _ = DIRS.set(Dirs { resources, bin, data });
 }
 
-/// xVideo 自带的 yt-dlp 插件目录（如抖音修补）
+/// xFetch 自带的 yt-dlp 插件目录（如抖音修补）
 pub fn plugin_dir() -> Option<PathBuf> {
     let dir = dirs()?.resources.join("yt-dlp-plugins");
     dir.is_dir().then_some(dir)
@@ -175,12 +175,21 @@ struct UpdateProgress {
     total: Option<u64>,
 }
 
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+const API_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+
 fn client(proxy: Option<&str>) -> Result<reqwest::Client, String> {
     let mut builder = reqwest::Client::builder()
-        .user_agent(concat!("xVideo/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(std::time::Duration::from_secs(15));
+        .user_agent(concat!("xFetch/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(READ_TIMEOUT);
     if let Some(p) = proxy.map(str::trim).filter(|p| !p.is_empty()) {
-        builder = builder.proxy(reqwest::Proxy::all(p).map_err(|e| format!("代理地址无效: {e}"))?);
+        builder = builder.proxy(
+            reqwest::Proxy::all(p)
+                .map_err(|e| crate::ytdlp::sanitize_proxy_credentials(&format!("代理地址无效: {e}")))?,
+        );
     }
     builder.build().map_err(|e| e.to_string())
 }
@@ -188,10 +197,11 @@ fn client(proxy: Option<&str>) -> Result<reqwest::Client, String> {
 pub async fn check_update(proxy: Option<String>) -> Result<UpdateInfo, String> {
     let release: serde_json::Value = client(proxy.as_deref())?
         .get(RELEASE_API)
+        .timeout(API_TIMEOUT)
         .send()
         .await
         .and_then(|r| r.error_for_status())
-        .map_err(|e| format!("无法获取最新版本: {e}"))?
+        .map_err(|e| crate::ytdlp::sanitize_proxy_credentials(&format!("无法获取最新版本: {e}")))?
         .json()
         .await
         .map_err(|e| format!("无法解析版本信息: {e}"))?;
@@ -215,13 +225,18 @@ async fn download(
 ) -> Result<Vec<u8>, String> {
     let mut resp = client
         .get(url)
+        .timeout(DOWNLOAD_TIMEOUT)
         .send()
         .await
         .and_then(|r| r.error_for_status())
-        .map_err(|e| format!("下载失败 {url}: {e}"))?;
+        .map_err(|e| crate::ytdlp::sanitize_proxy_credentials(&format!("下载失败 {url}: {e}")))?;
     let total = resp.content_length();
     let mut body = Vec::with_capacity(total.unwrap_or(0) as usize);
-    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("下载中断: {e}"))? {
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| crate::ytdlp::sanitize_proxy_credentials(&format!("下载中断: {e}")))?
+    {
         body.extend_from_slice(&chunk);
         let _ = app.emit(
             "engine-update-progress",
@@ -246,7 +261,7 @@ fn hex(bytes: &[u8]) -> String {
 /// 下载官方最新引擎、校验 SHA256、解压并试运行，成功后启用
 static UPDATING: AtomicBool = AtomicBool::new(false);
 
-/// 更新期间置位，结束（含出错）时自动复位
+/// 更新/重置期间置位，结束（含出错）时自动复位
 struct UpdateGuard;
 
 impl UpdateGuard {
@@ -254,7 +269,7 @@ impl UpdateGuard {
         UPDATING
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .map(|_| UpdateGuard)
-            .map_err(|_| "引擎正在更新中".to_string())
+            .map_err(|_| "引擎正在更新或重置中，请稍后再试".to_string())
     }
 }
 
@@ -383,6 +398,7 @@ fn remove_other_versions(data: &Path, keep: &str) {
 
 /// 删除所有在线更新的引擎，回到内置版本
 pub fn reset() -> Result<(), String> {
+    let _guard = UpdateGuard::acquire()?;
     let data = &dirs().ok_or("引擎目录未初始化")?.data;
     match std::fs::remove_dir_all(data) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
@@ -406,5 +422,12 @@ mod tests {
         let sums = "aaa  yt-dlp\nbbb  yt-dlp_macos\nccc  yt-dlp_macos.zip\n";
         assert_eq!(expected_sha256(sums, "yt-dlp_macos.zip").as_deref(), Some("ccc"));
         assert_eq!(expected_sha256(sums, "missing.zip"), None);
+    }
+
+    #[test]
+    fn reset_rejected_while_update_guard_held() {
+        let _guard = UpdateGuard::acquire().unwrap();
+        let err = reset().unwrap_err();
+        assert!(err.contains("正在更新或重置"));
     }
 }

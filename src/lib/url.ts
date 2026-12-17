@@ -7,3 +7,8 @@ export function extractUrl(text: string): string {
   const match = text.match(/https?:\/\/[^\s<>"'，。！？、（）【】]+/);
   return match ? match[0] : text.trim();
 }
+
+/** 仅允许 http/https 协议，避免缩略图加载 file:// 或 UNC 路径 */
+export function isSafeHttpUrl(url?: string | null): url is string {
+  return typeof url === 'string' && /^https?:\/\//i.test(url.trim());
+}

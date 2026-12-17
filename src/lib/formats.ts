@@ -46,6 +46,25 @@ export const PRESET_LABELS: Record<FormatPreset, string> = {
   audio: '仅音频',
 };
 
+export const AUDIO_TARGETS = [
+  { value: 'mp3', label: 'MP3' },
+  { value: 'm4a', label: 'M4A' },
+  { value: 'aac', label: 'AAC' },
+  { value: 'opus', label: 'OPUS' },
+  { value: 'flac', label: 'FLAC' },
+  { value: 'wav', label: 'WAV' },
+  { value: 'best', label: '保留原格式' },
+] as const;
+
+export function audioTargetLabel(value: string): string {
+  return AUDIO_TARGETS.find((t) => t.value === value)?.label ?? value.toUpperCase();
+}
+
+export const VIDEO_CONTAINERS = [
+  { value: 'mp4', label: 'MP4' },
+  { value: 'mkv', label: 'MKV' },
+] as const;
+
 /** Pick the format matching the "default video format" setting; null means auto best */
 export function pickDefaultVideo(formats: Format[], preference: string): Format | null {
   const maxHeight = parseInt(preference, 10);

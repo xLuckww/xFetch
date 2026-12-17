@@ -1,65 +1,68 @@
-import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 
-export const c = {
-  bg: '#fff',
-  border: '#E5E5EA',
-  divider: '#F2F2F7',
-  text: '#1D1D1F',
-  text2: '#86868B',
-  text3: '#AEAEB2',
-  input: '#F5F5F7',
-  inputBorder: '#D2D2D7',
-  accent: '#0071E3',
-  accentBg: 'rgba(0,113,227,0.1)',
-  success: '#34C759',
-  successBg: 'rgba(52,199,89,0.1)',
-  error: '#FF3B30',
-  errorBg: 'rgba(255,59,48,0.08)',
-  warning: '#FF9500',
-  warningBg: 'rgba(255,149,0,0.1)',
-  sidebar: '#F9F9FB',
-  navText: '#636366',
-};
+export const cardClass = 'bg-bg rounded-xl border border-border-light p-5';
+export const cardTitleClass = 'text-[15px] font-semibold text-text-primary';
+export const labelClass = 'block text-[13px] font-medium text-text-primary mb-1.5';
+export const hintClass = 'mt-1.5 text-[11px] text-text-muted';
+export const inputClass =
+  'w-full h-9 px-3 bg-bg-secondary border border-border rounded-lg text-[13px] text-text-primary placeholder:text-text-muted outline-none focus:border-accent focus:bg-bg disabled:opacity-50 disabled:cursor-not-allowed';
+export const selectClass = `${inputClass} cursor-pointer`;
+export const secondaryBtnClass =
+  'h-9 px-4 bg-bg-secondary hover:bg-bg-tertiary active:bg-border-light text-text-primary border border-border rounded-lg text-[13px] font-medium cursor-pointer shrink-0 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-bg-secondary';
+export const linkBtnClass =
+  'h-7 px-2 bg-transparent hover:bg-accent-light active:bg-accent/15 text-accent border-0 rounded-md text-xs font-medium cursor-pointer shrink-0 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent';
+export const dangerLinkBtnClass =
+  'h-7 px-2 bg-transparent hover:bg-error-light text-error border-0 rounded-md text-xs font-medium cursor-pointer shrink-0 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent';
+export const mutedLinkBtnClass =
+  'h-7 px-2 bg-transparent hover:bg-bg-secondary hover:text-text-secondary text-text-muted border-0 rounded-md text-xs font-medium cursor-pointer shrink-0 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent';
 
-export const cardStyle: CSSProperties = { background: c.bg, borderRadius: '12px', border: `1px solid ${c.border}`, padding: '20px' };
-export const cardTitleStyle: CSSProperties = { fontSize: '15px', fontWeight: 600, color: c.text };
-export const labelStyle: CSSProperties = { display: 'block', fontSize: '13px', fontWeight: 500, color: c.text, marginBottom: '6px' };
-export const hintStyle: CSSProperties = { marginTop: '6px', fontSize: '11px', color: c.text3 };
-export const inputStyle: CSSProperties = { width: '100%', height: '36px', padding: '0 12px', background: c.input, border: `1px solid ${c.inputBorder}`, borderRadius: '8px', fontSize: '13px', color: c.text, outline: 'none' };
-export const selectStyle: CSSProperties = { ...inputStyle, cursor: 'pointer' };
-export const secondaryButtonStyle: CSSProperties = { height: '36px', padding: '0 16px', background: c.input, color: c.text, border: `1px solid ${c.inputBorder}`, borderRadius: '8px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', flexShrink: 0 };
-export const linkButtonStyle: CSSProperties = { height: '28px', padding: '0 8px', background: 'transparent', color: c.accent, border: 'none', borderRadius: '6px', fontSize: '12px', fontWeight: 500, cursor: 'pointer', flexShrink: 0 };
+const PRIMARY_SIZE = {
+  sm: 'h-[30px] px-3.5 rounded-lg text-xs',
+  md: 'h-9 px-5 rounded-lg text-[13px]',
+  lg: 'h-11 px-5 rounded-[10px] text-[15px]',
+} as const;
 
-export function primaryButtonStyle(disabled: boolean, height = 36): CSSProperties {
-  return { height: `${height}px`, padding: '0 20px', background: c.accent, color: '#fff', borderRadius: height > 40 ? '10px' : '8px', fontSize: height > 40 ? '15px' : '13px', fontWeight: 600, border: 'none', cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', flexShrink: 0 };
+export function primaryBtnClass(size: keyof typeof PRIMARY_SIZE = 'md', extra = ''): string {
+  return `bg-accent hover:bg-accent-hover active:bg-accent-active text-white font-semibold border-0 cursor-pointer shrink-0 inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accent ${PRIMARY_SIZE[size]} ${extra}`.trim();
 }
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle: string; children?: ReactNode }) {
   return (
     <div>
-      <h1 style={{ fontSize: '24px', fontWeight: 700, color: c.text, letterSpacing: '-0.01em' }}>{title}</h1>
-      <p style={{ fontSize: '13px', color: c.text2, marginTop: '4px' }}>{subtitle}</p>
+      <h1 className="text-2xl font-bold text-text-primary tracking-[-0.01em]">{title}</h1>
+      <p className="text-[13px] text-text-secondary mt-1">{subtitle}</p>
       {children}
     </div>
   );
 }
 
-export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warning' | 'error'; children: ReactNode }) {
-  const palette = {
-    info: { background: 'rgba(0,113,227,0.06)', color: c.text2 },
-    warning: { background: c.warningBg, color: '#A05A00' },
-    error: { background: c.errorBg, color: c.error },
-  }[tone];
+const NOTICE_TONES = {
+  info: 'bg-accent-info text-text-secondary',
+  warning: 'bg-warning-light text-warning-text',
+  error: 'bg-error-light text-error',
+} as const;
+
+export function Notice({ tone = 'info', className = '', children }: { tone?: keyof typeof NOTICE_TONES; className?: string; children: ReactNode }) {
   return (
-    <div style={{ marginTop: '10px', padding: '10px 14px', borderRadius: '8px', fontSize: '12px', lineHeight: '1.6', whiteSpace: 'pre-wrap', wordBreak: 'break-word', ...palette }}>
+    <div className={`mt-2.5 px-3.5 py-2.5 rounded-lg text-xs leading-relaxed whitespace-pre-wrap break-words ${NOTICE_TONES[tone]} ${className}`.trim()}>
       {children}
     </div>
   );
 }
 
-export function Badge({ color, background, children }: { color: string; background: string; children: ReactNode }) {
+export type BadgeTone = 'accent' | 'success' | 'warning' | 'error' | 'neutral';
+
+const BADGE_TONES: Record<BadgeTone, string> = {
+  accent: 'bg-accent-light text-accent',
+  success: 'bg-success-light text-success',
+  warning: 'bg-warning-light text-warning',
+  error: 'bg-error-light text-error',
+  neutral: 'bg-divider text-text-secondary',
+};
+
+export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; children: ReactNode }) {
   return (
-    <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: 500, background, color, flexShrink: 0, whiteSpace: 'nowrap' }}>
+    <span className={`px-2 py-0.5 rounded-[10px] text-[11px] font-medium shrink-0 whitespace-nowrap ${BADGE_TONES[tone]}`}>
       {children}
     </span>
   );
@@ -67,11 +70,21 @@ export function Badge({ color, background, children }: { color: string; backgrou
 
 export function Switch({ checked, onChange, disabled = false }: { checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
-      style={{ width: '44px', minWidth: '44px', height: '26px', borderRadius: '13px', border: 'none', cursor: disabled ? 'not-allowed' : 'pointer', position: 'relative', flexShrink: 0, padding: 0, appearance: 'none', opacity: disabled ? 0.5 : 1,
-        background: checked ? c.accent : '#D1D1D6', transition: 'background 0.2s' }}>
-      <span style={{ position: 'absolute', top: '2px', left: '2px', width: '22px', height: '22px', background: '#fff', borderRadius: '50%', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', transition: 'transform 0.2s',
-        transform: checked ? 'translateX(18px)' : 'translateX(0)' }} />
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`w-11 min-w-11 h-[26px] rounded-[13px] border-0 relative shrink-0 p-0 appearance-none transition-colors duration-200 ${
+        disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+      } ${checked ? 'bg-accent hover:bg-accent-hover' : 'bg-control-off hover:bg-border'}`}
+    >
+      <span
+        className={`absolute top-0.5 left-0.5 w-[22px] h-[22px] bg-white rounded-full shadow-xs transition-transform duration-200 ${
+          checked ? 'translate-x-[18px]' : 'translate-x-0'
+        }`}
+      />
     </button>
   );
 }
@@ -80,10 +93,10 @@ export function SwitchRow({ label, desc, checked, onChange, last = false, disabl
   label: string; desc: string; checked: boolean; onChange: (checked: boolean) => void; last?: boolean; disabled?: boolean;
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 0', borderBottom: last ? 'none' : `1px solid ${c.divider}` }}>
-      <div style={{ flex: 1, marginRight: '16px' }}>
-        <div style={{ fontSize: '13px', fontWeight: 500, color: c.text }}>{label}</div>
-        <div style={{ fontSize: '12px', color: c.text2, marginTop: '2px' }}>{desc}</div>
+    <div className={`flex items-center justify-between py-3.5 ${last ? '' : 'border-b border-divider'}`}>
+      <div className="flex-1 mr-4">
+        <div className="text-[13px] font-medium text-text-primary">{label}</div>
+        <div className="text-xs text-text-secondary mt-0.5">{desc}</div>
       </div>
       <Switch checked={checked} onChange={onChange} disabled={disabled} />
     </div>
@@ -92,25 +105,39 @@ export function SwitchRow({ label, desc, checked, onChange, last = false, disabl
 
 export function Radio({ checked, square = false }: { checked: boolean; square?: boolean }) {
   return (
-    <div style={{ width: '16px', height: '16px', borderRadius: square ? '4px' : '50%', border: `2px solid ${checked ? c.accent : '#D1D1D6'}`, background: square && checked ? c.accent : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-      {checked && !square && <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: c.accent }} />}
-      {checked && square && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="4"><path d="M20 6L9 17l-5-5" /></svg>}
+    <div
+      className={`w-4 h-4 border-2 flex items-center justify-center shrink-0 transition-colors ${
+        square ? 'rounded-[4px]' : 'rounded-full'
+      } ${checked ? 'border-accent' : 'border-control-off'} ${square && checked ? 'bg-accent' : 'bg-transparent'}`}
+    >
+      {checked && !square && <div className="w-2 h-2 rounded-full bg-accent" />}
+      {checked && square && (
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="4">
+          <path d="M20 6L9 17l-5-5" />
+        </svg>
+      )}
     </div>
   );
 }
 
 export function Spinner({ size = 16 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="animate-spin shrink-0">
       <path d="M21 12a9 9 0 1 1-6.219-8.56" />
     </svg>
   );
 }
 
-export function ProgressLine({ percent, color = c.accent }: { percent: number | null; color?: string }) {
+const PROGRESS_TONES = {
+  accent: 'bg-accent',
+  warning: 'bg-warning',
+  success: 'bg-success',
+} as const;
+
+export function ProgressLine({ percent, tone = 'accent' }: { percent: number | null; tone?: keyof typeof PROGRESS_TONES }) {
   return (
-    <div style={{ height: '4px', background: c.divider, borderRadius: '2px', overflow: 'hidden' }}>
-      <div style={{ height: '100%', width: `${percent ?? 0}%`, background: color, borderRadius: '2px', transition: 'width 0.3s' }} />
+    <div className="h-1 bg-divider rounded-xs overflow-hidden">
+      <div className={`h-full rounded-xs transition-[width] duration-300 ${PROGRESS_TONES[tone]}`} style={{ width: `${percent ?? 0}%` }} />
     </div>
   );
 }
@@ -125,8 +152,8 @@ export function useToast() {
     timer.current = setTimeout(() => setText(null), 2000);
   }, []);
   const toast = text && (
-    <div style={{ position: 'fixed', top: '20px', left: '50%', transform: 'translateX(-50%)', padding: '10px 20px', background: '#1D1D1F', color: '#fff', borderRadius: '8px', fontSize: '13px', fontWeight: 500, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 9999, display: 'flex', alignItems: 'center', gap: '8px' }}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34C759" strokeWidth="2"><path d="M20 6L9 17l-5-5" /></svg>
+    <div className="fixed top-5 left-1/2 -translate-x-1/2 px-5 py-2.5 bg-text-primary text-white rounded-lg text-[13px] font-medium shadow-lg z-[9999] flex items-center gap-2">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-success)" strokeWidth="2"><path d="M20 6L9 17l-5-5" /></svg>
       {text}
     </div>
   );

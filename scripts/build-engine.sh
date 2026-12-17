@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 构建 xVideo 自带的下载引擎与工具（macOS Apple Silicon）。
+# 构建 xFetch 自带的下载引擎与工具（macOS Apple Silicon）。
 #
 #   scripts/build-engine.sh          # 全部
 #   scripts/build-engine.sh engine   # 只构建 yt-dlp 引擎
@@ -51,8 +51,8 @@ build_engine() {
   log "构建引擎"
   (
     cd "$BUILD/src"
-    # -U 时提示用户到 xVideo 里更新，而不是让引擎自我替换（会破坏应用签名）
-    "$py" devscripts/set-variant.py xvideo -M "请在 xVideo「设置 → 下载引擎」中更新"
+    # -U 时提示用户到 xFetch 里更新，而不是让引擎自我替换（会破坏应用签名）
+    "$py" devscripts/set-variant.py xfetch -M "请在 xFetch「设置 → 下载引擎」中更新"
     "$py" devscripts/make_lazy_extractors.py
     rm -rf dist build
     "$py" -m bundle.pyinstaller --onedir --target-architecture arm64

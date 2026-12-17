@@ -1,15 +1,19 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { AppSettings, DownloadRequest, EngineUpdateInfo, Environment, NetworkOptions, VideoInfo } from '../types';
 
-/** Build network options from settings; a bare number for the rate limit means MB/s */
+/** Build network options from settings; a bare positive number for the rate limit means MB/s */
 export function networkOptions(settings: AppSettings): NetworkOptions {
-  const rate = settings.limitRate.trim().match(/^(\d*\.?\d+)\s*([KMG]?)/i);
+  const match = settings.limitRate.trim().match(/^(\d+(?:\.\d+)?|\.\d+)\s*([KMG]?)$/i);
+  const num = match ? parseFloat(match[1]) : NaN;
+  const limitRate = match && Number.isFinite(num) && num > 0
+    ? `${match[1]}${(match[2] || 'M').toUpperCase()}`
+    : '';
   return {
     proxy: settings.proxy,
     cookieEnabled: settings.cookieEnabled,
     cookieSource: settings.cookieSource,
     cookieFile: settings.cookieFile,
-    limitRate: rate ? `${rate[1]}${(rate[2] || 'M').toUpperCase()}` : '',
+    limitRate,
     retries: settings.retries,
     concurrentFragments: settings.concurrentFragments,
   };

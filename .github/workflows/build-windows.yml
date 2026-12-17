@@ -17,6 +17,8 @@ permissions:
 
 env:
   PYTHON_VERSION: '3.13'
+  FFMPEG_RELEASE: autobuild-2026-11-29-21-54
+  FFMPEG_ASSET: ffmpeg-N-129398-gbfce5ca571-win64-gpl.zip
   DENO_VERSION: v2.9.7
   TARGET: x86_64-pc-windows-msvc
 
@@ -47,7 +49,7 @@ jobs:
           uv pip install --python "$PY" --require-hashes \
             -r "$REQ/default.txt" -r "$REQ/curl-cffi.txt" -r "$REQ/pyinstaller.txt"
           cd build/yt-dlp-src
-          "$PY" devscripts/set-variant.py xvideo -M "请在 xVideo「设置 → 下载引擎」中更新"
+          "$PY" devscripts/set-variant.py xfetch -M "请在 xFetch「设置 → 下载引擎」中更新"
           "$PY" devscripts/make_lazy_extractors.py
           "$PY" -m bundle.pyinstaller --onedir
           cd ../..
@@ -62,11 +64,11 @@ jobs:
           mkdir -p build/downloads src-tauri/binaries
           cd build/downloads
 
-          # ffmpeg：yt-dlp 官方维护的构建
-          base=https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest
-          curl -fsSL --retry 3 -o ffmpeg.zip "$base/ffmpeg-master-latest-win64-gpl.zip"
+          # ffmpeg：yt-dlp 官方维护的月末保留构建（固定具体 Release，避免浮动 latest）
+          base=https://github.com/yt-dlp/FFmpeg-Builds/releases/download/$FFMPEG_RELEASE
+          curl -fsSL --retry 3 -o ffmpeg.zip "$base/$FFMPEG_ASSET"
           curl -fsSL --retry 3 -o ffmpeg.sums "$base/checksums.sha256"
-          expected=$(grep 'ffmpeg-master-latest-win64-gpl.zip$' ffmpeg.sums | awk '{print $1}')
+          expected=$(grep "${FFMPEG_ASSET}\$" ffmpeg.sums | awk '{print $1}')
           echo "$expected  ffmpeg.zip" | sha256sum -c -
           7z x -y -offmpeg ffmpeg.zip > /dev/null
           cp "$(find ffmpeg -name ffmpeg.exe | head -1)" "../../src-tauri/binaries/ffmpeg-$TARGET.exe"
@@ -106,7 +108,7 @@ jobs:
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
-          name: xVideo-windows
+          name: xFetch-windows
           path: |
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/nsis/*.exe

@@ -55,15 +55,35 @@ pub fn project(info: &Value) -> Value {
     Value::Object(out)
 }
 
-pub fn parse_video(url: &str, network: &NetworkOptions, allow_playlist: bool) -> Result<Value, String> {
+const SOCKET_TIMEOUT: &str = "30";
+const MAX_PLAYLIST_ITEMS: &str = "500";
+
+fn build_parse_args(
+    url: &str,
+    network: &NetworkOptions,
+    allow_playlist: bool,
+) -> (Vec<String>, Option<crate::cookies::TempDir>) {
     // -v 的调试信息只写日志，用于排查 Cookie / 代理 / JS 运行时问题
-    let mut args: Vec<String> = vec!["-v".into(), "-J".into(), "--flat-playlist".into()];
-    if !allow_playlist {
+    let mut args: Vec<String> = vec![
+        "-v".into(),
+        "-J".into(),
+        "--flat-playlist".into(),
+        "--socket-timeout".into(),
+        SOCKET_TIMEOUT.into(),
+    ];
+    if allow_playlist {
+        args.extend(["--playlist-end".into(), MAX_PLAYLIST_ITEMS.into()]);
+    } else {
         args.push("--no-playlist".into());
     }
-    let _cookies = network.push_common_args(&mut args);
+    let cookies = network.push_common_args(&mut args);
     args.push("--".into());
     args.push(url.to_string());
+    (args, cookies)
+}
+
+pub fn parse_video(url: &str, network: &NetworkOptions, allow_playlist: bool) -> Result<Value, String> {
+    let (args, _cookies) = build_parse_args(url, network, allow_playlist);
 
     let output = ytdlp::command().args(&args).output().map_err(ytdlp::spawn_error)?;
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -106,5 +126,19 @@ mod tests {
         let out = project(&info);
         assert_eq!(out["entries"].as_array().unwrap().len(), 1);
         assert_eq!(out["entries"][0], json!({"id": "1", "ie_key": "Youtube", "url": "https://a", "title": "A"}));
+    }
+
+    #[test]
+    fn parse_args_include_socket_timeout_and_playlist_limit() {
+        let net = NetworkOptions::default();
+        let (single_args, _) = build_parse_args("https://example.com/v", &net, false);
+        assert!(single_args.windows(2).any(|w| w == ["--socket-timeout", "30"]));
+        assert!(single_args.iter().any(|a| a == "--no-playlist"));
+        assert!(!single_args.iter().any(|a| a == "--playlist-end"));
+
+        let (playlist_args, _) = build_parse_args("https://example.com/list", &net, true);
+        assert!(playlist_args.windows(2).any(|w| w == ["--socket-timeout", "30"]));
+        assert!(playlist_args.windows(2).any(|w| w == ["--playlist-end", "500"]));
+        assert!(!playlist_args.iter().any(|a| a == "--no-playlist"));
     }
 }

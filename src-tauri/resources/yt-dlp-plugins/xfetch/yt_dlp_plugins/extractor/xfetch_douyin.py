@@ -1,4 +1,4 @@
-# xVideo 对 yt-dlp 抖音解析器的修补，通过 --plugin-dirs 加载。
+# xFetch 对 yt-dlp 抖音解析器的修补，通过 --plugin-dirs 加载。
 #
 # 上游 DouyinIE 请求 web detail 接口时经常被抖音风控（ArgusSecurityPlugin）以 403 拦截。
 # 实测拦截带有随机性、与请求频率相关：带上 douyin.com 的 Cookie、间隔几秒重试，通常即可拿到数据。
@@ -12,7 +12,7 @@ from yt_dlp.extractor.tiktok import DouyinIE
 from yt_dlp.utils import ExtractorError, traverse_obj
 
 
-class _XVideoDouyinIE(DouyinIE, plugin_name='xvideo'):
+class _XFetchDouyinIE(DouyinIE, plugin_name='xfetch'):
     _DETAIL_ATTEMPTS = 4
     _RETRY_DELAY = 2.5
 
@@ -33,13 +33,13 @@ class _XVideoDouyinIE(DouyinIE, plugin_name='xvideo'):
                 break
         if not detail:
             raise ExtractorError(
-                '抖音拒绝了请求：请先在浏览器中打开 douyin.com（无需登录），再在 xVideo 中启用 Cookie 后重试',
+                '抖音拒绝了请求：请先在浏览器中打开 douyin.com（无需登录），再在 xFetch 中启用 Cookie 后重试',
                 expected=True)
 
         return self._parse_aweme_video_app(detail)
 
 
-class XVideoDouyinLinkIE(InfoExtractor):
+class XFetchDouyinLinkIE(InfoExtractor):
     """短链接、分享页、图文、modal_id 等形式的抖音链接，统一转到标准视频地址。
 
     覆盖类在 lazy extractors 下无法扩展 _VALID_URL，所以单独用一个提取器做 URL 归一化。

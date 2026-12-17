@@ -1,7 +1,7 @@
 import { useAppStore } from '../stores/useAppStore';
 import { networkOptions, parseVideo } from './ytdlp';
 import { cancelTask, startTask } from './downloads';
-import { presetSelector, PRESET_LABELS } from '../lib/formats';
+import { audioTargetLabel, presetSelector, PRESET_LABELS } from '../lib/formats';
 import { videoKey } from '../lib/video';
 import type { BatchItem } from '../types';
 
@@ -23,31 +23,39 @@ async function runPool<T>(items: T[], concurrency: number, fn: (item: T) => Prom
 /** Parse every URL; playlists are expanded into their entries */
 export async function parseBatch(urls: string[]) {
   const store = useAppStore.getState();
+  if (store.batchParsing || store.batchRunning) return;
   const unique = [...new Set(urls)];
-  const items = unique.map((url) => newItem(url));
-  store.setBatchItems(items);
-  const network = networkOptions(store.settings);
+  if (unique.length === 0) return;
 
-  await runPool(items, PARSE_CONCURRENCY, async (item) => {
-    try {
-      const info = await parseVideo(item.url, network, true);
-      if (info._type === 'playlist') {
-        const entries = (info.entries ?? [])
-          .map((e) => ({ url: e.url || e.webpage_url, title: e.title, key: videoKey(e.ie_key, e.id) }))
-          .filter((e) => !!e.url);
-        const expanded = entries.length
-          ? entries.map((e) => newItem(e.url!, { status: 'ready', title: e.title, videoKey: e.key }))
-          : [{ ...item, status: 'error' as const, error: '播放列表为空' }];
-        useAppStore.getState().setBatchItems((prev) => prev.flatMap((i) => (i.id === item.id ? expanded : [i])));
-      } else {
-        useAppStore.getState().updateBatchItem(item.id, {
-          status: 'ready', title: info.title, videoKey: videoKey(info.extractor_key, info.id),
-        });
+  store.setBatchParsing(true);
+  try {
+    const items = unique.map((url) => newItem(url));
+    store.setBatchItems(items);
+    const network = networkOptions(store.settings);
+
+    await runPool(items, PARSE_CONCURRENCY, async (item) => {
+      try {
+        const info = await parseVideo(item.url, network, true);
+        if (info._type === 'playlist') {
+          const entries = (info.entries ?? [])
+            .map((e) => ({ url: e.url || e.webpage_url, title: e.title, key: videoKey(e.ie_key, e.id) }))
+            .filter((e) => !!e.url);
+          const expanded = entries.length
+            ? entries.map((e) => newItem(e.url!, { status: 'ready', title: e.title, videoKey: e.key }))
+            : [{ ...item, status: 'error' as const, error: '播放列表为空' }];
+          useAppStore.getState().setBatchItems((prev) => prev.flatMap((i) => (i.id === item.id ? expanded : [i])));
+        } else {
+          useAppStore.getState().updateBatchItem(item.id, {
+            status: 'ready', title: info.title, videoKey: videoKey(info.extractor_key, info.id),
+          });
+        }
+      } catch (error) {
+        useAppStore.getState().updateBatchItem(item.id, { status: 'error', error: String(error) });
       }
-    } catch (error) {
-      useAppStore.getState().updateBatchItem(item.id, { status: 'error', error: String(error) });
-    }
-  });
+    });
+  } finally {
+    useAppStore.getState().setBatchParsing(false);
+  }
 }
 
 export async function runBatch() {
@@ -76,15 +84,16 @@ export async function runBatch() {
       // Claim synchronously so other workers skip this item
       useAppStore.getState().updateBatchItem(item.id, { status: 'downloading' });
 
+      const currentSettings = useAppStore.getState().settings;
       const { taskId, done } = startTask({
         url: item.url,
         title: item.title || item.url,
         videoKey: item.videoKey,
         kind: preset === 'audio' ? 'audio' : 'video',
-        formatLabel: preset === 'audio' ? `仅音频 → ${store.settings.defaultAudioFormat.toUpperCase()}` : PRESET_LABELS[preset],
+        formatLabel: preset === 'audio' ? `仅音频 → ${audioTargetLabel(currentSettings.defaultAudioFormat)}` : PRESET_LABELS[preset],
         options: preset === 'audio'
-          ? { format: presetSelector(preset), extractAudio: store.settings.defaultAudioFormat }
-          : { format: presetSelector(preset), mergeFormat: 'mp4' },
+          ? { format: presetSelector(preset), extractAudio: currentSettings.defaultAudioFormat }
+          : { format: presetSelector(preset), mergeFormat: currentSettings.videoContainer },
       });
       useAppStore.getState().updateBatchItem(item.id, { taskId });
 

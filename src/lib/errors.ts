@@ -32,7 +32,7 @@ const RULES: Rule[] = [
   ...(IS_MAC
     ? [{ test: /cookies database|binarycookies|Operation not permitted.*(Chrome|Safari|Firefox|Edge|Brave|Cookies)/i,
       title: '无法读取浏览器 Cookie', action: 'cookie-access' as const,
-      hint: 'macOS 阻止了 xVideo 读取浏览器数据，请在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」中添加并勾选 xVideo，然后重启 xVideo' }]
+      hint: 'macOS 阻止了 xFetch 读取浏览器数据，请在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」中添加并勾选 xFetch，然后重启 xFetch' }]
     : [{ test: /could not find .* cookies database/i,
       title: '找不到浏览器的 Cookie', hint: '请确认已安装并登录过该浏览器，或在「下载」页改选其他浏览器' }]),
   { test: /database is locked|could not copy .*cookie/i,
@@ -108,7 +108,7 @@ const RULES: Rule[] = [
   { test: /Permission denied|Operation not permitted|Read-only file system/i,
     title: '没有写入权限', hint: '请在设置中更换保存路径，或检查该文件夹的权限' },
   { test: /ffmpeg not found|ffprobe and ffmpeg not found|ffmpeg is not installed/i,
-    title: '缺少 ffmpeg，无法合并或转码', hint: '内置组件缺失，请重新安装 xVideo' },
+    title: '缺少 ffmpeg，无法合并或转码', hint: '内置组件缺失，请重新安装 xFetch' },
   { test: /Postprocessing|Conversion failed|ffmpeg exited|Error opening output|Invalid data found/i,
     title: '后期处理失败', hint: '合并或转码时出错，可尝试关闭「后处理选项」中的嵌入功能，或改选其他格式' },
   { test: /File name too long/i,
@@ -118,7 +118,7 @@ const RULES: Rule[] = [
   { test: /Unable to extract|Unable to download (?:webpage|JSON|API)|Failed to parse JSON|Incomplete data received/i,
     title: '网站数据解析失败', hint: UPDATE_ENGINE },
   { test: /下载引擎缺失|无法启动下载引擎/,
-    title: '下载引擎缺失或无法运行', hint: '请重新安装 xVideo' },
+    title: '下载引擎缺失或无法运行', hint: '请重新安装 xFetch' },
 ];
 
 const CJK = /[一-鿿]/;
@@ -139,8 +139,16 @@ function chineseOnly(text: string): string {
   return kept.join('：');
 }
 
+/** 脱敏错误文本中 URL 里的代理账号密码（如 http://user:pass@host -> http://***@host） */
+export function sanitizeErrorText(text: string): string {
+  return text.replace(
+    /([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)([^\s/?#"'<>),;]+)@/g,
+    '$1***@',
+  );
+}
+
 export function translateError(raw: string, fallbackTitle = '操作失败'): FriendlyError {
-  const text = String(raw ?? '');
+  const text = sanitizeErrorText(String(raw ?? ''));
   const errorLines = text.split('\n').filter((l) => l.startsWith('ERROR:'));
   const primary = errorLines.length ? errorLines.join('\n') : text;
 

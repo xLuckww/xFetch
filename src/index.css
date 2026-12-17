@@ -5,21 +5,30 @@
   --color-bg: #FFFFFF;
   --color-bg-secondary: #F5F5F7;
   --color-bg-tertiary: #E8E8ED;
+  --color-divider: #F2F2F7;
   --color-text-primary: #1D1D1F;
   --color-text-secondary: #86868B;
   --color-text-muted: #AEAEB2;
+  --color-nav: #636366;
   --color-accent: #0071E3;
   --color-accent-hover: #0077ED;
-  --color-accent-light: rgba(0, 113, 227, 0.08);
+  --color-accent-active: #006ADB;
+  --color-accent-light: rgba(0, 113, 227, 0.1);
+  --color-accent-subtle: rgba(0, 113, 227, 0.04);
+  --color-accent-info: rgba(0, 113, 227, 0.06);
   --color-success: #34C759;
   --color-success-light: rgba(52, 199, 89, 0.1);
   --color-error: #FF3B30;
-  --color-error-light: rgba(255, 59, 48, 0.1);
+  --color-error-hover: #E0352B;
+  --color-error-light: rgba(255, 59, 48, 0.08);
   --color-warning: #FF9500;
+  --color-warning-text: #A05A00;
   --color-warning-light: rgba(255, 149, 0, 0.1);
   --color-border: #D2D2D7;
   --color-border-light: #E5E5EA;
-  --color-sidebar: #FBFBFD;
+  --color-control-off: #D1D1D6;
+  --color-sidebar: #F9F9FB;
+  --color-sidebar-hover: #EFEFF4;
 }
 
 /* 自定义滚动条 - 更粗更明显 */

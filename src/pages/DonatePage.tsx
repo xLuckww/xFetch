@@ -1,26 +1,23 @@
-import { c } from '../components/common';
+import { PageHeader } from '../components/common';
 
 export function DonatePage() {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1 }}>
-      <div>
-        <h1 style={{ fontSize: '24px', fontWeight: 700, color: c.text, letterSpacing: '-0.01em' }}>赞赏</h1>
-        <p style={{ fontSize: '13px', color: c.text2, marginTop: '4px' }}>如果你喜欢本产品的话，可以对作者进行投喂鼓励一下！</p>
-      </div>
+    <div className="flex flex-col gap-5 flex-1">
+      <PageHeader title="赞赏" subtitle="如果你喜欢本产品的话，可以对作者进行投喂鼓励一下！" />
 
-      <div style={{ background: c.bg, borderRadius: '12px', border: `1px solid ${c.border}`, padding: '32px', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '40px', width: '100%', maxWidth: '600px' }}>
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ width: '100%', background: c.input, borderRadius: '16px', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-              <img src="/donate/alipay.png" alt="支付宝" style={{ width: '100%', height: 'auto', objectFit: 'contain' }} />
+      <div className="bg-bg rounded-xl border border-border-light p-8 flex-1 flex items-center justify-center">
+        <div className="grid grid-cols-2 gap-10 w-full max-w-[600px]">
+          <div className="text-center">
+            <div className="w-full bg-bg-secondary rounded-2xl overflow-hidden flex items-center justify-center p-5">
+              <img src="/donate/alipay.png" alt="支付宝" className="w-full h-auto object-contain" />
             </div>
-            <p style={{ fontSize: '14px', color: c.text2, marginTop: '12px', fontWeight: 500 }}>支付宝</p>
+            <p className="text-sm text-text-secondary mt-3 font-medium">支付宝</p>
           </div>
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ width: '100%', background: c.input, borderRadius: '16px', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-              <img src="/donate/wechat.png" alt="微信支付" style={{ width: '100%', height: 'auto', objectFit: 'contain' }} />
+          <div className="text-center">
+            <div className="w-full bg-bg-secondary rounded-2xl overflow-hidden flex items-center justify-center p-5">
+              <img src="/donate/wechat.png" alt="微信支付" className="w-full h-auto object-contain" />
             </div>
-            <p style={{ fontSize: '14px', color: c.text2, marginTop: '12px', fontWeight: 500 }}>微信支付</p>
+            <p className="text-sm text-text-secondary mt-3 font-medium">微信支付</p>
           </div>
         </div>
       </div>
